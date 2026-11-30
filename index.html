@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>元素密码 · Element Code</title>
+<style>
+  :root{
+    --paper:#eef3f6;
+    --grid:rgba(24,54,72,.055);
+    --sheet:#fbfdfe;
+    --ink:#16242b;
+    --ink-soft:#586a73;
+    --ink-faint:#8a9aa3;
+    --line:#cfdbe1;
+    --line-strong:#b7c7cf;
+    --accent:#0f7d8c;
+    --accent-soft:#dff0f1;
+    /* 四色反馈（题目指定：红/蓝/绿/黄） */
+    --fb-exact:#f0c020;      /* 完全正确 - 黄 */
+    --fb-exact-ink:#2a2306;
+    --fb-misplaced:#2f6fd0;  /* 顺序错误 - 蓝 */
+    --fb-partial:#2f9e57;    /* 部分正确 - 绿 */
+    --fb-none:#d24b42;       /* 完全错误 - 红 */
+    --cell:#ffffff;
+    --radius:12px;
+    --font-sans:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    --font-mono:"Cascadia Code","Consolas","SFMono-Regular",ui-monospace,"Roboto Mono",monospace;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:var(--font-sans);
+    color:var(--ink);
+    background-color:var(--paper);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size:22px 22px;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+    padding:28px 16px 64px;
+  }
+
+  .wrap{max-width:1000px;margin:0 auto;}
+
+  /* ---------- Header ---------- */
+  header.top{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:20px;
+    flex-wrap:wrap;
+    margin-bottom:22px;
+  }
+  .brand h1{
+    font-size:clamp(30px,5vw,44px);
+    letter-spacing:.02em;
+    margin:0;
+    font-weight:800;
+    line-height:1.05;
+  }
+  .brand h1 .code{
+    font-family:var(--font-mono);
+    font-weight:700;
+    color:var(--accent);
+    font-size:.52em;
+    letter-spacing:.18em;
+    vertical-align:middle;
+    margin-left:.35em;
+    border:1.5px solid var(--accent);
+    border-radius:6px;
+    padding:2px 6px;
+    position:relative;
+    top:-2px;
+  }
+  .brand p.tagline{
+    margin:8px 0 0;
+    color:var(--ink-soft);
+    font-size:15px;
+    max-width:52ch;
+  }
+
+  .top-actions{
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+    align-items:center;
+  }
+
+  button{
+    font-family:var(--font-sans);
+    font-size:14px;
+    font-weight:600;
+    cursor:pointer;
+    border-radius:9px;
+    border:1.5px solid var(--line-strong);
+    background:var(--sheet);
+    color:var(--ink);
+    padding:9px 14px;
+    transition:background .15s ease, border-color .15s ease, transform .05s ease, opacity .15s ease;
+  }
+  button:hover{background:#eef5f7;border-color:var(--accent);}
+  button:active{transform:translateY(1px);}
+  button:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px;}
+  button:disabled{opacity:.45;cursor:not-allowed;background:var(--sheet);border-color:var(--line);}
+  button.primary{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:#fff;
+  }
+  button.primary:hover{background:#0c6b78;border-color:#0c6b78;}
+  button.ghost{background:transparent;border-color:transparent;color:var(--ink-soft);padding:9px 10px;}
+  button.ghost:hover{background:rgba(15,125,140,.08);border-color:transparent;color:var(--ink);}
+
+  /* ---------- Element strip ---------- */
+  .section-label{
+    font-size:12.5px;
+    font-weight:700;
+    color:var(--ink-faint);
+    letter-spacing:.04em;
+    margin:0 0 10px;
+  }
+  .elements-strip{
+    display:grid;
+    grid-template-columns:repeat(10,1fr);
+    gap:8px;
+    margin-bottom:26px;
+  }
+  .el-tile{
+    position:relative;
+    background:var(--sheet);
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    padding:10px 6px 8px;
+    text-align:center;
+    transition:border-color .15s ease, transform .15s ease;
+  }
+  .el-tile:hover{border-color:var(--accent);transform:translateY(-2px);}
+  .el-tile .sym{
+    font-family:var(--font-mono);
+    font-size:22px;
+    font-weight:700;
+    line-height:1;
+    color:var(--ink);
+  }
+  .el-tile .cn{
+    font-size:12px;
+    color:var(--ink-soft);
+    margin-top:3px;
+  }
+  .el-tile .num{
+    position:absolute;
+    top:5px;
+    left:6px;
+    font-family:var(--font-mono);
+    font-size:9.5px;
+    color:var(--ink-faint);
+  }
+
+  /* ---------- Legend ---------- */
+  .legend{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:10px;
+    margin-bottom:12px;
+  }
+  .legend .item{
+    display:flex;
+    gap:10px;
+    align-items:flex-start;
+    background:var(--sheet);
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    padding:10px 12px;
+  }
+  .swatch{
+    flex:0 0 auto;
+    width:26px;height:26px;
+    border-radius:7px;
+    display:flex;align-items:center;justify-content:center;
+    font-family:var(--font-mono);
+    font-weight:700;
+    font-size:14px;
+    color:#fff;
+  }
+  .swatch.exact{background:var(--fb-exact);color:var(--fb-exact-ink);}
+  .swatch.misplaced{background:var(--fb-misplaced);}
+  .swatch.partial{background:var(--fb-partial);}
+  .swatch.none{background:var(--fb-none);}
+  .legend .txt{font-size:13px;line-height:1.35;}
+  .legend .txt b{display:block;font-size:13.5px;margin-bottom:1px;}
+  .legend .txt span{color:var(--ink-soft);font-size:12px;}
+
+  .hintline{
+    font-size:13px;
+    color:var(--ink-soft);
+    margin:0 0 20px;
+    padding-left:2px;
+  }
+  .hintline b{color:var(--ink);}
+
+  /* ---------- Board ---------- */
+  .board-scroll{
+    overflow-x:auto;
+    padding-bottom:6px;
+    margin-bottom:6px;
+    -webkit-overflow-scrolling:touch;
+  }
+  .board{
+    min-width:600px;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+  }
+  .bgrid{
+    display:grid;
+    grid-template-columns:repeat(10,minmax(0,1fr));
+    gap:6px;
+  }
+  #rows{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+  }
+  .colnums{font-family:var(--font-mono);}
+  .colnums .num{
+    text-align:center;
+    font-size:11px;
+    color:var(--ink-faint);
+    padding-bottom:2px;
+  }
+
+  .cell{
+    border-radius:var(--radius);
+    background:var(--cell);
+    border:1.5px solid var(--line);
+    min-height:86px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:3px;
+    padding:8px 4px;
+    font-family:var(--font-mono);
+    position:relative;
+    overflow:hidden;
+    min-width:0;
+  }
+
+  /* submitted cell */
+  .cell.done{
+    border:none;
+    color:#fff;
+    animation:reveal .32s ease both;
+  }
+  @keyframes reveal{
+    from{opacity:0;transform:translateY(-6px) scale(.97);}
+    to{opacity:1;transform:none;}
+  }
+  .cell.done .pair{
+    display:flex;
+    gap:3px;
+    font-size:12px;
+    font-weight:700;
+    opacity:.95;
+  }
+  .cell.done .pair span{
+    padding:0 3px;
+    border-radius:4px;
+    background:rgba(255,255,255,.22);
+  }
+  .cell.done .formula{
+    font-size:16px;
+    font-weight:700;
+    letter-spacing:.01em;
+    line-height:1.1;
+    white-space:nowrap;
+  }
+  .cell.done .name{
+    font-size:10px;
+    font-family:var(--font-sans);
+    opacity:.9;
+    white-space:nowrap;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .cell.done .mark{
+    position:absolute;
+    top:5px;
+    right:6px;
+    font-size:12px;
+    font-weight:700;
+    opacity:.92;
+  }
+  .cell.done.fb-exact{background:var(--fb-exact);color:var(--fb-exact-ink);}
+  .cell.done.fb-exact .pair span{background:rgba(0,0,0,.10);}
+  .cell.done.fb-misplaced{background:var(--fb-misplaced);}
+  .cell.done.fb-partial{background:var(--fb-partial);}
+  .cell.done.fb-none{background:var(--fb-none);}
+
+  /* input cell */
+  .cell.input{
+    background:#f7fbfc;
+    gap:5px;
+    padding:8px 5px;
+    min-height:108px;
+  }
+  .cell.input .selrow{display:flex;flex-direction:column;gap:4px;width:100%;align-items:center;}
+  .cell.input .formula-preview{
+    font-size:12.5px;
+    color:var(--accent);
+    font-weight:700;
+    min-height:15px;
+    line-height:1;
+    white-space:nowrap;
+  }
+  .cell.input.invalid{
+    border-color:var(--fb-none);
+    background:#fdf1f0;
+    box-shadow:0 0 0 2px rgba(210,75,66,.15) inset;
+  }
+  select.el-select{
+    -webkit-appearance:none;
+    appearance:none;
+    width:100%;
+    font-family:var(--font-mono);
+    font-size:15px;
+    font-weight:700;
+    color:var(--ink);
+    text-align:center;
+    text-align-last:center;
+    background:#fff;
+    border:1.5px solid var(--line-strong);
+    border-radius:7px;
+    padding:6px 1px;
+    cursor:pointer;
+    transition:border-color .12s ease, background .12s ease;
+  }
+  select.el-select:hover{border-color:var(--accent);}
+  select.el-select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2.5px var(--accent-soft);}
+  select.el-select.unset{color:var(--ink-faint);font-weight:400;}
+
+  /* ---------- Footer controls ---------- */
+  .controls{
+    display:flex;
+    gap:10px;
+    align-items:center;
+    flex-wrap:wrap;
+    margin-top:16px;
+  }
+  .round-pill{
+    font-family:var(--font-mono);
+    font-size:13px;
+    color:var(--ink-soft);
+    background:var(--sheet);
+    border:1.5px solid var(--line);
+    border-radius:999px;
+    padding:7px 14px;
+  }
+  .round-pill b{color:var(--accent);}
+  .spacer{flex:1 1 auto;}
+
+  /* ---------- Win / answer panel ---------- */
+  .banner{
+    margin-top:20px;
+    border-radius:16px;
+    padding:20px 24px;
+    background:linear-gradient(180deg,#0f7d8c,#0b6069);
+    color:#fff;
+    display:none;
+    animation:pop .35s ease both;
+  }
+  .banner.show{display:block;}
+  @keyframes pop{from{opacity:0;transform:scale(.97);}to{opacity:1;transform:none;}}
+  .banner h2{margin:0 0 4px;font-size:24px;}
+  .banner p{margin:0;opacity:.92;font-size:15px;}
+  .banner .inline-actions{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;}
+  .banner button.primary{background:#fff;color:#0b6069;border-color:#fff;}
+  .banner button.primary:hover{background:#e6f2f3;border-color:#e6f2f3;}
+
+  .answer-panel{
+    margin-top:20px;
+    background:var(--sheet);
+    border:1.5px solid var(--line);
+    border-radius:14px;
+    padding:18px 20px;
+    display:none;
+  }
+  .answer-panel.show{display:block;}
+  .answer-panel h3{margin:0 0 12px;font-size:16px;color:var(--ink);}
+  .answer-grid{
+    display:grid;
+    grid-template-columns:repeat(5,1fr);
+    gap:8px;
+  }
+  .answer-chip{
+    border:1.5px solid var(--line);
+    border-radius:9px;
+    padding:8px 10px;
+    font-family:var(--font-mono);
+    font-size:14px;
+    display:flex;
+    align-items:baseline;
+    gap:6px;
+    background:#fff;
+  }
+  .answer-chip .idx{font-size:10.5px;color:var(--ink-faint);}
+  .answer-chip .af{font-weight:700;}
+  .answer-chip .an{font-family:var(--font-sans);font-size:11.5px;color:var(--ink-soft);}
+
+  /* ---------- Toast ---------- */
+  .toast{
+    position:fixed;
+    left:50%;
+    bottom:30px;
+    transform:translateX(-50%) translateY(12px);
+    background:#16242b;
+    color:#fff;
+    padding:11px 20px;
+    border-radius:10px;
+    font-size:14px;
+    font-weight:600;
+    box-shadow:0 8px 24px rgba(0,0,0,.22);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .2s ease, transform .2s ease;
+    z-index:50;
+    max-width:88vw;
+    text-align:center;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  /* ---------- Responsive ---------- */
+  @media (max-width:860px){
+    .legend{grid-template-columns:repeat(2,1fr);}
+    .elements-strip{grid-template-columns:repeat(5,1fr);}
+    .answer-grid{grid-template-columns:repeat(3,1fr);}
+  }
+  @media (max-width:520px){
+    body{padding:18px 12px 48px;}
+    .brand h1{font-size:30px;}
+    .top-actions{width:100%;}
+    .elements-strip{grid-template-columns:repeat(5,1fr);gap:6px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none !important;transition:none !important;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <h1>元素密码<span class="code">ELEMENT·CODE</span></h1>
+      <p class="tagline">用 10 种元素拼出 10 个真实化合物。整串顺序与元素都要猜对，才算破解密码。</p>
+    </div>
+    <div class="top-actions">
+      <button id="randomBtn" title="随机生成一局新谜题">换一局 · 随机</button>
+      <button id="replayBtn" title="清空记录，重玩本局">重玩本局</button>
+      <button id="revealBtn" title="放弃并查看正确答案">显示答案</button>
+    </div>
+  </header>
+
+  <p class="section-label">可用元素 · 10 种</p>
+  <div class="elements-strip" id="elementsStrip"></div>
+
+  <div class="legend">
+    <div class="item">
+      <div class="swatch exact">✓</div>
+      <div class="txt"><b>完全正确</b><span>元素与位置都对</span></div>
+    </div>
+    <div class="item">
+      <div class="swatch misplaced">↔</div>
+      <div class="txt"><b>顺序错误</b><span>该化合物在密码里，位置不对</span></div>
+    </div>
+    <div class="item">
+      <div class="swatch partial">≈</div>
+      <div class="txt"><b>部分正确</b><span>与该格答案有共同元素</span></div>
+    </div>
+    <div class="item">
+      <div class="swatch none">✕</div>
+      <div class="txt"><b>完全错误</b><span>密码里没有，也无共同元素</span></div>
+    </div>
+  </div>
+
+  <p class="hintline">每个格子放入 <b>两种不同元素</b>，就会组成一个真实化合物（例如 <b>H</b>+<b>O</b> → <b>H₂O 水</b>）。元素先后顺序不影响判断。</p>
+
+  <div class="board-scroll">
+    <div class="board">
+      <div class="bgrid colnums" id="colnums"></div>
+      <div id="rows"></div>
+      <div class="bgrid" id="inputRow"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <span class="round-pill">第 <b id="roundNum">1</b> 轮</span>
+    <span class="spacer"></span>
+    <button class="ghost" id="clearBtn" title="清空本行输入">清空</button>
+    <button class="primary" id="submitBtn">提交这一轮</button>
+  </div>
+
+  <div class="banner" id="winBanner">
+    <h2 id="winTitle">🎉 密码破解成功！</h2>
+    <p id="winMsg"></p>
+    <div class="inline-actions">
+      <button class="primary" id="winRandom">再来一局 · 随机</button>
+      <button class="ghost" id="winReplay" style="color:#fff;border-color:rgba(255,255,255,.5)">重玩本局</button>
+    </div>
+  </div>
+
+  <div class="answer-panel" id="answerPanel">
+    <h3>正确答案</h3>
+    <div class="answer-grid" id="answerGrid"></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* =========================================================
+     数据层
+     ========================================================= */
+
+  var ELEMENTS = ["C","H","O","N","P","S","Cl","Br","K","Na"];
+
+  // 元素本身的信息（仅用于顶部元素条展示）
+  var ELEMENT_INFO = {
+    C:{cn:"碳", z:6}, H:{cn:"氢", z:1}, O:{cn:"氧", z:8}, N:{cn:"氮", z:7},
+    P:{cn:"磷", z:15}, S:{cn:"硫", z:16}, Cl:{cn:"氯", z:17}, Br:{cn:"溴", z:35},
+    K:{cn:"钾", z:19}, Na:{cn:"钠", z:11}
+  };
+
+  // 两两元素能组成的真实化合物（公式 + 中文名）。键在运行时由 pairKey 生成。
+  var COMPOUND_LIST = [
+    {e:["C","H"],   f:"CH₄",   n:"甲烷"},
+    {e:["C","O"],   f:"CO₂",   n:"二氧化碳"},
+    {e:["C","N"],   f:"(CN)₂", n:"氰"},
+    {e:["C","P"],   f:"CP",          n:"磷化碳"},
+    {e:["C","S"],   f:"CS₂",   n:"二硫化碳"},
+    {e:["C","Cl"],  f:"CCl₄",  n:"四氯化碳"},
+    {e:["C","Br"],  f:"CBr₄",  n:"四溴化碳"},
+    {e:["C","K"],   f:"K₂C₂", n:"碳化钾"},
+    {e:["C","Na"],  f:"Na₂C₂", n:"碳化钠"},
+    {e:["H","O"],   f:"H₂O",   n:"水"},
+    {e:["H","N"],   f:"NH₃",   n:"氨"},
+    {e:["H","P"],   f:"PH₃",   n:"膦"},
+    {e:["H","S"],   f:"H₂S",   n:"硫化氢"},
+    {e:["H","Cl"],  f:"HCl",         n:"氯化氢"},
+    {e:["H","Br"],  f:"HBr",         n:"溴化氢"},
+    {e:["H","K"],   f:"KH",          n:"氢化钾"},
+    {e:["H","Na"],  f:"NaH",         n:"氢化钠"},
+    {e:["O","N"],   f:"NO",          n:"一氧化氮"},
+    {e:["O","P"],   f:"P₂O₅", n:"五氧化二磷"},
+    {e:["O","S"],   f:"SO₂",   n:"二氧化硫"},
+    {e:["O","Cl"],  f:"Cl₂O",  n:"一氧化二氯"},
+    {e:["O","Br"],  f:"Br₂O",  n:"一氧化二溴"},
+    {e:["O","K"],   f:"K₂O",   n:"氧化钾"},
+    {e:["O","Na"],  f:"Na₂O",  n:"氧化钠"},
+    {e:["N","P"],   f:"P₃N₅", n:"五氮化三磷"},
+    {e:["N","S"],   f:"S₄N₄", n:"四氮化四硫"},
+    {e:["N","Cl"],  f:"NCl₃",  n:"三氯化氮"},
+    {e:["N","Br"],  f:"NBr₃",  n:"三溴化氮"},
+    {e:["N","K"],   f:"K₃N",   n:"氮化钾"},
+    {e:["N","Na"],  f:"Na₃N",  n:"氮化钠"},
+    {e:["P","S"],   f:"P₂S₅", n:"五硫化二磷"},
+    {e:["P","Cl"],  f:"PCl₃",  n:"三氯化磷"},
+    {e:["P","Br"],  f:"PBr₃",  n:"三溴化磷"},
+    {e:["P","K"],   f:"K₃P",   n:"磷化钾"},
+    {e:["P","Na"],  f:"Na₃P",  n:"磷化钠"},
+    {e:["S","Cl"],  f:"S₂Cl₂", n:"二氯化二硫"},
+    {e:["S","Br"],  f:"S₂Br₂", n:"二溴化二硫"},
+    {e:["S","K"],   f:"K₂S",   n:"硫化钾"},
+    {e:["S","Na"],  f:"Na₂S",  n:"硫化钠"},
+    {e:["Cl","Br"], f:"BrCl",        n:"氯化溴"},
+    {e:["Cl","K"],  f:"KCl",         n:"氯化钾"},
+    {e:["Cl","Na"], f:"NaCl",        n:"氯化钠"},
+    {e:["Br","K"],  f:"KBr",         n:"溴化钾"},
+    {e:["Br","Na"], f:"NaBr",        n:"溴化钠"}
+    // 注意：K+Na 是合金而非化合物，已排除
+  ];
+
+  function pairKey(a,b){
+    var arr = [a,b];
+    arr.sort();
+    return arr.join("|");
+  }
+
+  // 建立 化合物字典 与 邻接表
+  var COMPOUNDS = {};
+  var ADJ = {};
+  ELEMENTS.forEach(function(e){ ADJ[e] = []; });
+  COMPOUND_LIST.forEach(function(c){
+    var k = pairKey(c.e[0], c.e[1]);
+    COMPOUNDS[k] = {f:c.f, n:c.n, e:c.e.slice()};
+    ADJ[c.e[0]].push(c.e[1]);
+    ADJ[c.e[1]].push(c.e[0]);
+  });
+
+  /* =========================================================
+     固定谜题（可在此修改答案）
+     —— 10 个真实化合物，每个元素恰好出现 2 次
+     ========================================================= */
+  var FIXED_ANSWER_PAIRS = [
+    ["H","O"],   // H₂O 水
+    ["N","H"],   // NH₃ 氨
+    ["C","O"],   // CO₂ 二氧化碳
+    ["C","Cl"],  // CCl₄ 四氯化碳
+    ["N","Cl"],  // NCl₃ 三氯化氮
+    ["P","Br"],  // PBr₃ 三溴化磷
+    ["P","K"],   // K₃P 磷化钾
+    ["Br","Na"], // NaBr 溴化钠
+    ["K","S"],   // K₂S 硫化钾
+    ["Na","S"]   // Na₂S 硫化钠
+  ];
+
+  function fixedAnswerKeys(){
+    return FIXED_ANSWER_PAIRS.map(function(p){ return pairKey(p[0], p[1]); });
+  }
+
+  /* =========================================================
+     随机谜题生成：两个互不相交的完美匹配 → 2-正则图
+     （每个元素恰好出现 2 次，10 个两两不同的真实化合物）
+     ========================================================= */
+
+  function shuffle(arr){
+    var a = arr.slice();
+    for(var i=a.length-1;i>0;i--){
+      var j = Math.floor(Math.random()*(i+1));
+      var t = a[i]; a[i]=a[j]; a[j]=t;
+    }
+    return a;
+  }
+
+  // 在未使用的边集合中，找一个随机完美匹配；失败返回 null
+  function randomPerfectMatching(usedSet){
+    var match = {};
+    var edges = [];
+    function solve(rem){
+      if(rem.length === 0) return true;
+      var v = rem[0];
+      var cand = shuffle(ADJ[v]).filter(function(u){
+        return (u !== v) && !match.hasOwnProperty(u) && !usedSet.has(pairKey(v,u));
+      });
+      for(var i=0;i<cand.length;i++){
+        var u = cand[i];
+        if(match.hasOwnProperty(u)) continue;
+        match[v] = u; match[u] = v;
+        edges.push([v,u]);
+        var next = rem.filter(function(x){ return x !== v && x !== u; });
+        if(solve(next)) return true;
+        delete match[v]; delete match[u];
+        edges.pop();
+      }
+      return false;
+    }
+    var verts = ELEMENTS.slice();
+    return solve(verts) ? edges : null;
+  }
+
+  // 生成一局随机的 10 个化合物（返回 pairKey 数组，顺序已打乱）
+  function generateRandomAnswerKeys(){
+    for(var attempt=0; attempt<400; attempt++){
+      var m1 = randomPerfectMatching(new Set());
+      if(!m1) continue;
+      var used = new Set(m1.map(function(e){ return pairKey(e[0], e[1]); }));
+      var m2 = randomPerfectMatching(used);
+      if(!m2) continue;
+
+      var allEdges = m1.concat(m2); // 共 10 条，互不相同
+      var keys = allEdges.map(function(e){ return pairKey(e[0], e[1]); });
+
+      // 去重校验 + 必须全部在化合物字典里 + 每个元素恰好出现两次
+      var uniq = {};
+      var deg = {};
+      ELEMENTS.forEach(function(el){ deg[el] = 0; });
+      var ok = true;
+      for(var i=0;i<keys.length;i++){
+        var k = keys[i];
+        if(!COMPOUNDS[k] || uniq[k]){ ok = false; break; }
+        uniq[k] = true;
+        var parts = k.split("|");
+        deg[parts[0]]++; deg[parts[1]]++;
+      }
+      if(!ok) continue;
+      if(!ELEMENTS.every(function(el){ return deg[el] === 2; })) continue;
+
+      return shuffle(keys);
+    }
+    return null; // 兜底由调用方处理
+  }
+
+  /* =========================================================
+     反馈判定
+     ========================================================= */
+
+  function sharesElement(k1, k2){
+    var a = k1.split("|"), b = k2.split("|");
+    return a[0] === b[0] || a[0] === b[1] || a[1] === b[0] || a[1] === b[1];
+  }
+
+  // g: 该格猜测的 pairKey；i: 位置；answers: 答案 pairKey 数组
+  function feedbackFor(g, i, answers){
+    var a = answers[i];
+    if(g === a) return "exact";                 // 完全正确（黄）
+    if(answers.indexOf(g) !== -1) return "misplaced"; // 顺序错误（蓝）
+    if(sharesElement(g, a)) return "partial";   // 部分正确（绿）
+    return "none";                              // 完全错误（红）
+  }
+
+  var FB_META = {
+    exact:     {mark:"✓", rule:"完全正确：元素与位置都对"},
+    misplaced: {mark:"↔", rule:"顺序错误：该化合物在密码里，但位置不对"},
+    partial:   {mark:"≈", rule:"部分正确：与该格正确答案有共同元素"},
+    none:      {mark:"✕", rule:"完全错误：整串密码都没有这个化合物，也无共同元素"}
+  };
+
+  /* =========================================================
+     状态与渲染
+     ========================================================= */
+
+  var state = {
+    answers: [],        // 10 个 pairKey，按位置
+    guesses: [],        // [{keys:[], fb:[]}]
+    solved: false,
+    revealed: false
+  };
+
+  var el = {
+    strip:    document.getElementById("elementsStrip"),
+    colnums:  document.getElementById("colnums"),
+    rows:     document.getElementById("rows"),
+    inputRow: document.getElementById("inputRow"),
+    roundNum: document.getElementById("roundNum"),
+    submitBtn:document.getElementById("submitBtn"),
+    clearBtn: document.getElementById("clearBtn"),
+    randomBtn:document.getElementById("randomBtn"),
+    replayBtn:document.getElementById("replayBtn"),
+    revealBtn:document.getElementById("revealBtn"),
+    winBanner:document.getElementById("winBanner"),
+    winTitle: document.getElementById("winTitle"),
+    winMsg:   document.getElementById("winMsg"),
+    winRandom:document.getElementById("winRandom"),
+    winReplay:document.getElementById("winReplay"),
+    answerPanel:document.getElementById("answerPanel"),
+    answerGrid: document.getElementById("answerGrid"),
+    toast:    document.getElementById("toast")
+  };
+
+  function showToast(msg){
+    el.toast.textContent = msg;
+    el.toast.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function(){ el.toast.classList.remove("show"); }, 2200);
+  }
+
+  function renderStrip(){
+    el.strip.innerHTML = "";
+    ELEMENTS.forEach(function(sym){
+      var info = ELEMENT_INFO[sym];
+      var d = document.createElement("div");
+      d.className = "el-tile";
+      d.innerHTML =
+        '<span class="num">' + info.z + '</span>' +
+        '<div class="sym">' + sym + '</div>' +
+        '<div class="cn">' + info.cn + '</div>';
+      el.strip.appendChild(d);
+    });
+  }
+
+  function renderColNums(){
+    el.colnums.innerHTML = "";
+    for(var i=1;i<=10;i++){
+      var d = document.createElement("div");
+      d.className = "num";
+      d.textContent = i;
+      el.colnums.appendChild(d);
+    }
+  }
+
+  function makeDoneCell(key, fb){
+    var comp = COMPOUNDS[key] || {f:key, n:""};
+    var parts = key.split("|");
+    var meta = FB_META[fb];
+    var cell = document.createElement("div");
+    cell.className = "cell done fb-" + fb;
+    cell.title = meta.rule;
+    var pairHtml = '<div class="pair"><span>' + parts[0] + '</span><span>' + parts[1] + '</span></div>';
+    var formulaHtml = '<div class="formula">' + comp.f + '</div>';
+    var nameHtml = comp.n ? '<div class="name">' + comp.n + '</div>' : '';
+    var markHtml = '<div class="mark">' + meta.mark + '</div>';
+    cell.innerHTML = markHtml + pairHtml + formulaHtml + nameHtml;
+    return cell;
+  }
+
+  function renderGuessRow(guess){
+    var row = document.createElement("div");
+    row.className = "bgrid";
+    for(var i=0;i<10;i++){
+      row.appendChild(makeDoneCell(guess.keys[i], guess.fb[i]));
+    }
+    return row;
+  }
+
+  function renderRows(){
+    el.rows.innerHTML = "";
+    state.guesses.forEach(function(g){
+      el.rows.appendChild(renderGuessRow(g));
+    });
+  }
+
+  function buildSelect(side, cellIndex){
+    var sel = document.createElement("select");
+    sel.className = "el-select unset";
+    sel.setAttribute("aria-label", "第" + (cellIndex+1) + "格 元素" + side);
+    var opt0 = document.createElement("option");
+    opt0.value = ""; opt0.textContent = "?";
+    sel.appendChild(opt0);
+    ELEMENTS.forEach(function(sym){
+      var o = document.createElement("option");
+      o.value = sym; o.textContent = sym;
+      sel.appendChild(o);
+    });
+    sel.addEventListener("change", function(){
+      sel.classList.toggle("unset", sel.value === "");
+      updatePreview(cellIndex);
+      validateInputs();
+      // 若两格相同，标记
+    });
+    return sel;
+  }
+
+  function updatePreview(cellIndex){
+    var cell = document.getElementById("incell-" + cellIndex);
+    if(!cell) return;
+    var sels = cell.querySelectorAll("select");
+    var a = sels[0].value, b = sels[1].value;
+    var prev = cell.querySelector(".formula-preview");
+    cell.classList.remove("invalid");
+    if(a && b){
+      if(a === b){
+        prev.textContent = "需两种不同元素";
+        prev.style.color = "var(--fb-none)";
+        cell.classList.add("invalid");
+      } else {
+        var comp = COMPOUNDS[pairKey(a,b)];
+        if(comp){
+          prev.textContent = comp.f;
+          prev.style.color = "var(--accent)";
+        } else {
+          prev.textContent = "非化合物";
+          prev.style.color = "var(--fb-none)";
+          cell.classList.add("invalid");
+        }
+      }
+    } else {
+      prev.textContent = "";
+    }
+  }
+
+  function buildInputRow(){
+    el.inputRow.innerHTML = "";
+    for(var i=0;i<10;i++){
+      var cell = document.createElement("div");
+      cell.className = "cell input";
+      cell.id = "incell-" + i;
+      var selrow = document.createElement("div");
+      selrow.className = "selrow";
+      selrow.appendChild(buildSelect(1, i));
+      selrow.appendChild(buildSelect(2, i));
+      cell.appendChild(selrow);
+      var prev = document.createElement("div");
+      prev.className = "formula-preview";
+      cell.appendChild(prev);
+      el.inputRow.appendChild(cell);
+    }
+  }
+
+  // 允许外部（提交后）清空输入行且保持监听
+  function resetInputRow(){
+    var selects = el.inputRow.querySelectorAll("select");
+    selects.forEach(function(s){
+      s.value = "";
+      s.classList.add("unset");
+      s.disabled = state.solved || state.revealed;
+    });
+    for(var i=0;i<10;i++) updatePreview(i);
+  }
+
+  function validateInputs(){
+    var anyInvalid = false;
+    var allFilled = true;
+    for(var i=0;i<10;i++){
+      var cell = document.getElementById("incell-" + i);
+      var sels = cell.querySelectorAll("select");
+      var a = sels[0].value, b = sels[1].value;
+      if(!a || !b){ allFilled = false; }
+      if(a && b && a === b){ anyInvalid = true; cell.classList.add("invalid"); }
+      else if(a && b && !COMPOUNDS[pairKey(a,b)]){ anyInvalid = true; cell.classList.add("invalid"); }
+      else if(a && b){ cell.classList.remove("invalid"); }
+    }
+    var disabled = state.solved || state.revealed || !allFilled || anyInvalid;
+    el.submitBtn.disabled = disabled;
+    return {allFilled: allFilled, anyInvalid: anyInvalid};
+  }
+
+  function updateRound(){
+    var roundNo = state.guesses.length + 1;
+    el.roundNum.textContent = state.guesses.length >= 1 && (state.solved || state.revealed)
+      ? state.guesses.length
+      : roundNo;
+  }
+
+  function renderAll(){
+    renderRows();
+    resetInputRow();
+    updateRound();
+    validateInputs();
+  }
+
+  /* =========================================================
+     游戏流程
+     ========================================================= */
+
+  function startGame(answerKeys){
+    state.answers = answerKeys.slice();
+    state.guesses = [];
+    state.solved = false;
+    state.revealed = false;
+
+    el.winBanner.classList.remove("show");
+    el.answerPanel.classList.remove("show");
+    el.answerGrid.innerHTML = "";
+    el.submitBtn.disabled = false;
+    el.revealBtn.disabled = false;
+    el.replayBtn.disabled = false;
+
+    renderAll();
+  }
+
+  function submitGuess(){
+    if(state.solved || state.revealed) return;
+    var v = validateInputs();
+    if(!v.allFilled){ showToast("请为每个格子都选好两种元素"); return; }
+    if(v.anyInvalid){ showToast("每格需两种不同元素，且要能组成真实化合物（K 与 Na 只能形成合金）"); return; }
+
+    var keys = [];
+    for(var i=0;i<10;i++){
+      var cell = document.getElementById("incell-" + i);
+      var sels = cell.querySelectorAll("select");
+      keys.push(pairKey(sels[0].value, sels[1].value));
+    }
+
+    var fb = [];
+    var allExact = true;
+    for(var j=0;j<10;j++){
+      var f = feedbackFor(keys[j], j, state.answers);
+      fb.push(f);
+      if(f !== "exact") allExact = false;
+    }
+
+    state.guesses.push({keys:keys, fb:fb});
+    el.rows.appendChild(renderGuessRow(state.guesses[state.guesses.length - 1]));
+    resetInputRow();
+
+    if(allExact){
+      win();
+    } else {
+      updateRound();
+      validateInputs();
+      // 把新的一行滚入视野
+      el.inputRow.scrollIntoView({behavior:"smooth", block:"nearest"});
+    }
+  }
+
+  function win(){
+    state.solved = true;
+    var n = state.guesses.length;
+    el.winTitle.textContent = "🎉 密码破解成功！";
+    el.winMsg.textContent = "你用了 " + n + " 轮，把 10 个化合物全部猜对了。";
+    el.winBanner.classList.add("show");
+    el.submitBtn.disabled = true;
+    disableInputs();
+    updateRound();
+    el.winBanner.scrollIntoView({behavior:"smooth", block:"nearest"});
+  }
+
+  function disableInputs(){
+    el.inputRow.querySelectorAll("select").forEach(function(s){ s.disabled = true; });
+  }
+
+  function revealAnswer(){
+    if(state.revealed) return;
+    state.revealed = true;
+    el.answerGrid.innerHTML = "";
+    state.answers.forEach(function(k, i){
+      var comp = COMPOUNDS[k] || {f:k, n:""};
+      var chip = document.createElement("div");
+      chip.className = "answer-chip";
+      chip.innerHTML = '<span class="idx">' + (i+1) + '</span>' +
+        '<span class="af">' + comp.f + '</span>' +
+        '<span class="an">' + comp.n + '</span>';
+      el.answerGrid.appendChild(chip);
+    });
+    el.answerPanel.classList.add("show");
+    disableInputs();
+    el.submitBtn.disabled = true;
+    el.revealBtn.disabled = true;
+    showToast("答案已揭晓，可「重玩本局」或「换一局」");
+    el.answerPanel.scrollIntoView({behavior:"smooth", block:"nearest"});
+  }
+
+  function loadRandom(){
+    var keys = generateRandomAnswerKeys();
+    if(!keys){
+      showToast("随机生成失败，改用固定谜题");
+      startGame(fixedAnswerKeys());
+      return;
+    }
+    startGame(keys);
+    showToast("已随机生成新的一局");
+  }
+
+  /* =========================================================
+     事件绑定
+     ========================================================= */
+
+  el.submitBtn.addEventListener("click", submitGuess);
+  el.clearBtn.addEventListener("click", function(){
+    if(state.solved || state.revealed) return;
+    resetInputRow();
+    validateInputs();
+  });
+  el.randomBtn.addEventListener("click", loadRandom);
+  el.winRandom.addEventListener("click", loadRandom);
+  el.replayBtn.addEventListener("click", function(){
+    startGame(state.answers.length ? state.answers : fixedAnswerKeys());
+    showToast("已重置本局");
+  });
+  el.winReplay.addEventListener("click", function(){
+    startGame(state.answers.length ? state.answers : fixedAnswerKeys());
+  });
+  el.revealBtn.addEventListener("click", revealAnswer);
+
+  // 回车提交
+  document.addEventListener("keydown", function(ev){
+    if(ev.key === "Enter" && document.activeElement && document.activeElement.tagName === "SELECT"){
+      if(!el.submitBtn.disabled) submitGuess();
+    }
+  });
+
+  /* =========================================================
+     启动
+     ========================================================= */
+
+  renderStrip();
+  renderColNums();
+  buildInputRow();
+  startGame(fixedAnswerKeys());   // 默认先给固定谜题
+
+  // 便于调试/嵌入时检查
+  window.ElementCode = {
+    getAnswers: function(){ return state.answers.slice(); },
+    generateRandomAnswerKeys: generateRandomAnswerKeys,
+    feedbackFor: feedbackFor,
+    COMPOUNDS: COMPOUNDS
+  };
+})();
+</script>
+</body>
+</html>
