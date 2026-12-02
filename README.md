@@ -1,5 +1,5 @@
-[README.md](https://github.com/user-attachments/files/35717647/README.md)
-# 元素密码 · Element Code
+[README.md](https://github.com/user-attachments/files/35717874/README.md)
+# 元素密码 · Element Guess
 
 一个用 10 种化学元素「拼化合物」的猜谜小游戏，可以理解为化学版的 Wordle。纯静态单文件，打开即玩，无需后端、无需安装、零外部依赖。
 
