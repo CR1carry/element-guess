@@ -254,7 +254,7 @@
   .cell.done{
     border:none;
     color:#fff;
-    animation:reveal .32s ease both;
+    animation:reveal .32s ease;
   }
   @keyframes reveal{
     from{opacity:0;transform:translateY(-6px) scale(.97);}
@@ -343,6 +343,83 @@
   select.el-select:hover{border-color:var(--accent);}
   select.el-select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2.5px var(--accent-soft);}
   select.el-select.unset{color:var(--ink-faint);font-weight:400;}
+
+  /* ---------- 规则优先级说明 ---------- */
+  .rule-note{
+    font-size:12.5px;
+    color:var(--ink-soft);
+    background:var(--sheet);
+    border:1.5px dashed var(--line-strong);
+    border-radius:10px;
+    padding:10px 14px;
+    margin:0 0 18px;
+    line-height:1.6;
+  }
+  .rule-note b{color:var(--ink);}
+
+  /* ---------- 拖动元素 / 锁定 / 高亮 ---------- */
+  .slot{
+    position:relative;
+    width:100%;
+    display:flex;
+    justify-content:center;
+    border-radius:8px;
+    transition:box-shadow .12s ease, background .12s ease;
+  }
+  .slot.dragover{background:var(--accent-soft);box-shadow:0 0 0 2.5px var(--accent);}
+  .slot.dragover select{border-color:var(--accent);background:#eaf7f8;}
+
+  .cell.input.locked{
+    background:linear-gradient(180deg,#fffdf1,#fff4cf);
+    border-color:var(--fb-exact);
+  }
+  .cell.input.locked select{
+    background:#fff9e6;
+    border-color:var(--fb-exact);
+    color:var(--fb-exact-ink);
+    cursor:default;
+  }
+  .lockbadge{
+    position:absolute;
+    top:3px;right:5px;
+    font-size:10px;
+    line-height:1;
+    display:none;
+    opacity:.8;
+  }
+  .cell.input.locked .lockbadge{display:block;}
+
+  .palette-label{
+    font-size:12px;
+    color:var(--ink-faint);
+    font-weight:600;
+    margin:12px 2px 6px;
+  }
+  .pal-chip{
+    cursor:grab;
+    user-select:none;
+    -webkit-user-select:none;
+    background:var(--sheet);
+    border:1.5px solid var(--line-strong);
+    border-radius:9px;
+    padding:9px 0;
+    text-align:center;
+    font-family:var(--font-mono);
+    font-weight:700;
+    font-size:15px;
+    color:var(--ink);
+    transition:transform .12s ease, border-color .12s ease, background .12s ease;
+  }
+  .pal-chip:hover{border-color:var(--accent);transform:translateY(-2px);background:#eef7f8;}
+  .pal-chip:active{cursor:grabbing;}
+  .pal-chip.dragging{opacity:.35;}
+
+  #rows .cell.done{transition:opacity .15s ease, box-shadow .15s ease;}
+  #rows.searching .cell.done.hl{
+    box-shadow:0 0 0 3px var(--ink), 0 0 16px rgba(22,36,43,.4);
+    z-index:3;
+  }
+  #rows.searching .cell.done.dim{opacity:.22;}
 
   /* ---------- Footer controls ---------- */
   .controls{
@@ -490,11 +567,15 @@
 
   <p class="hintline">每个格子放入 <b>两种不同元素</b>，就会组成一个真实化合物（例如 <b>H</b>+<b>O</b> → <b>H₂O 水</b>）。元素先后顺序不影响判断。</p>
 
+  <p class="rule-note"><b>判定优先级：黄 &gt; 蓝 &gt; 绿 &gt; 红。</b>只要这个化合物在整串密码的别处出现过，就判为<b>蓝色（顺序错误）</b>，哪怕它和本格答案有共同元素；只有当它不在密码中、又与本格答案无共同元素时，才判<b>红色（完全错误）</b>；介于两者之间、与本格答案有共同元素的判<b>绿色（部分正确）</b>；与本格完全一致则判<b>黄色（完全正确）</b>。</p>
+
   <div class="board-scroll">
     <div class="board">
       <div class="bgrid colnums" id="colnums"></div>
       <div id="rows"></div>
       <div class="bgrid" id="inputRow"></div>
+      <div class="palette-label">将下方元素拖到格子里（也可继续用下拉选择）</div>
+      <div class="bgrid palette" id="palette"></div>
     </div>
   </div>
 
@@ -732,7 +813,9 @@
     answers: [],        // 10 个 pairKey，按位置
     guesses: [],        // [{keys:[], fb:[]}]
     solved: false,
-    revealed: false
+    revealed: false,
+    exactPositions: new Set(),  // 已经确定完全正确（黄格）的位置，自动保留到后续轮次
+    activeCell: -1              // 当前正在填写的格子，用于历史高亮
   };
 
   var el = {
@@ -740,6 +823,7 @@
     colnums:  document.getElementById("colnums"),
     rows:     document.getElementById("rows"),
     inputRow: document.getElementById("inputRow"),
+    palette:  document.getElementById("palette"),
     roundNum: document.getElementById("roundNum"),
     submitBtn:document.getElementById("submitBtn"),
     clearBtn: document.getElementById("clearBtn"),
@@ -787,12 +871,34 @@
     }
   }
 
+  // 输入格下方的可拖拽元素条
+  function buildPalette(){
+    el.palette.innerHTML = "";
+    ELEMENTS.forEach(function(sym){
+      var chip = document.createElement("div");
+      chip.className = "pal-chip";
+      chip.textContent = sym;
+      chip.draggable = true;
+      chip.title = "拖到格子里";
+      chip.addEventListener("dragstart", function(e){
+        try{
+          e.dataTransfer.setData("text/plain", sym);
+          e.dataTransfer.effectAllowed = "copy";
+        }catch(err){}
+        chip.classList.add("dragging");
+      });
+      chip.addEventListener("dragend", function(){ chip.classList.remove("dragging"); });
+      el.palette.appendChild(chip);
+    });
+  }
+
   function makeDoneCell(key, fb){
     var comp = COMPOUNDS[key] || {f:key, n:""};
     var parts = key.split("|");
     var meta = FB_META[fb];
     var cell = document.createElement("div");
     cell.className = "cell done fb-" + fb;
+    cell.dataset.key = key;
     cell.title = meta.rule;
     var pairHtml = '<div class="pair"><span>' + parts[0] + '</span><span>' + parts[1] + '</span></div>';
     var formulaHtml = '<div class="formula">' + comp.f + '</div>';
@@ -830,13 +936,68 @@
       o.value = sym; o.textContent = sym;
       sel.appendChild(o);
     });
-    sel.addEventListener("change", function(){
-      sel.classList.toggle("unset", sel.value === "");
-      updatePreview(cellIndex);
-      validateInputs();
-      // 若两格相同，标记
-    });
+    sel.addEventListener("change", function(){ onCellChange(cellIndex); });
     return sel;
+  }
+
+  // 某格元素发生变化（下拉选择或拖拽都走这里）
+  function onCellChange(cellIndex){
+    var cell = document.getElementById("incell-" + cellIndex);
+    if(!cell) return;
+    var sels = cell.querySelectorAll("select");
+    sels[0].classList.toggle("unset", sels[0].value === "");
+    sels[1].classList.toggle("unset", sels[1].value === "");
+    updatePreview(cellIndex);
+    state.activeCell = cellIndex;
+    applyHistoryHighlight(sels[0].value, sels[1].value);
+    validateInputs();
+  }
+
+  // 可放置元素的两个槽位（拖拽目标）
+  function makeSlot(cellIndex, side){
+    var slot = document.createElement("div");
+    slot.className = "slot";
+    var sel = buildSelect(side, cellIndex);
+    slot.appendChild(sel);
+    slot.addEventListener("dragover", function(e){
+      if(slot.classList.contains("locked")) return;
+      e.preventDefault();
+      try{ e.dataTransfer.dropEffect = "copy"; }catch(err){}
+      slot.classList.add("dragover");
+    });
+    slot.addEventListener("dragleave", function(){ slot.classList.remove("dragover"); });
+    slot.addEventListener("drop", function(e){
+      e.preventDefault();
+      slot.classList.remove("dragover");
+      if(slot.classList.contains("locked")) return;
+      var sym = e.dataTransfer.getData("text/plain");
+      if(!sym) return;
+      sel.value = sym;
+      onCellChange(cellIndex);
+    });
+    return slot;
+  }
+
+  function buildInputRow(){
+    el.inputRow.innerHTML = "";
+    for(var i=0;i<10;i++){
+      var cell = document.createElement("div");
+      cell.className = "cell input";
+      cell.id = "incell-" + i;
+      var selrow = document.createElement("div");
+      selrow.className = "selrow";
+      selrow.appendChild(makeSlot(i, 1));
+      selrow.appendChild(makeSlot(i, 2));
+      cell.appendChild(selrow);
+      var prev = document.createElement("div");
+      prev.className = "formula-preview";
+      cell.appendChild(prev);
+      var badge = document.createElement("div");
+      badge.className = "lockbadge";
+      badge.textContent = "🔒";
+      cell.appendChild(badge);
+      el.inputRow.appendChild(cell);
+    }
   }
 
   function updatePreview(cellIndex){
@@ -867,39 +1028,82 @@
     }
   }
 
-  function buildInputRow(){
-    el.inputRow.innerHTML = "";
+  // buildInputRow 见上方（使用可拖拽槽位 slot）
+
+  // 根据「已确定正确」的位置重建当前输入行：黄格自动保留并锁定
+  function buildCurrentInput(){
     for(var i=0;i<10;i++){
-      var cell = document.createElement("div");
-      cell.className = "cell input";
-      cell.id = "incell-" + i;
-      var selrow = document.createElement("div");
-      selrow.className = "selrow";
-      selrow.appendChild(buildSelect(1, i));
-      selrow.appendChild(buildSelect(2, i));
-      cell.appendChild(selrow);
-      var prev = document.createElement("div");
-      prev.className = "formula-preview";
-      cell.appendChild(prev);
-      el.inputRow.appendChild(cell);
+      var cell = document.getElementById("incell-" + i);
+      if(!cell) continue;
+      var sels = cell.querySelectorAll("select");
+      var slots = cell.querySelectorAll(".slot");
+      if(state.exactPositions.has(i)){
+        var parts = state.answers[i].split("|");
+        setSelectValue(sels[0], parts[0]);
+        setSelectValue(sels[1], parts[1]);
+        sels[0].disabled = true; sels[1].disabled = true;
+        if(slots[0]) slots[0].classList.add("locked");
+        if(slots[1]) slots[1].classList.add("locked");
+        cell.classList.add("locked");
+      } else {
+        setSelectValue(sels[0], "");
+        setSelectValue(sels[1], "");
+        var dis = state.solved || state.revealed;
+        sels[0].disabled = dis; sels[1].disabled = dis;
+        if(slots[0]) slots[0].classList.remove("locked");
+        if(slots[1]) slots[1].classList.remove("locked");
+        cell.classList.remove("locked");
+      }
+      cell.classList.remove("invalid");
+      updatePreview(i);
     }
   }
 
-  // 允许外部（提交后）清空输入行且保持监听
-  function resetInputRow(){
-    var selects = el.inputRow.querySelectorAll("select");
-    selects.forEach(function(s){
-      s.value = "";
-      s.classList.add("unset");
-      s.disabled = state.solved || state.revealed;
+  function setSelectValue(sel, val){
+    if(!sel) return;
+    sel.value = val;
+    sel.classList.toggle("unset", val === "");
+  }
+
+  // 清空所有未锁定的格子（黄色格子保留）
+  function clearUnlocked(){
+    for(var i=0;i<10;i++){
+      if(state.exactPositions.has(i)) continue;
+      var cell = document.getElementById("incell-" + i);
+      var sels = cell.querySelectorAll("select");
+      setSelectValue(sels[0], "");
+      setSelectValue(sels[1], "");
+      updatePreview(i);
+    }
+  }
+
+  // 高亮历史记录里与当前正在填写的格子相关的化合物
+  function applyHistoryHighlight(a, b){
+    var cells = el.rows.querySelectorAll(".cell.done");
+    if((!a && !b) || cells.length === 0){ clearHighlight(); return; }
+    var targetKey = (a && b && a !== b) ? pairKey(a, b) : null;
+    var onlyEl = targetKey ? null : (a || b);
+    el.rows.classList.add("searching");
+    cells.forEach(function(c){
+      var parts = (c.dataset.key || "").split("|");
+      var match = targetKey ? (c.dataset.key === targetKey) : (parts.indexOf(onlyEl) !== -1);
+      c.classList.toggle("hl", match);
+      c.classList.toggle("dim", !match);
     });
-    for(var i=0;i<10;i++) updatePreview(i);
+  }
+
+  function clearHighlight(){
+    el.rows.classList.remove("searching");
+    el.rows.querySelectorAll(".cell.done").forEach(function(c){
+      c.classList.remove("hl", "dim");
+    });
   }
 
   function validateInputs(){
     var anyInvalid = false;
     var allFilled = true;
     for(var i=0;i<10;i++){
+      if(state.exactPositions.has(i)) continue;   // 已锁定（黄格）视为已填且有效
       var cell = document.getElementById("incell-" + i);
       var sels = cell.querySelectorAll("select");
       var a = sels[0].value, b = sels[1].value;
@@ -922,7 +1126,7 @@
 
   function renderAll(){
     renderRows();
-    resetInputRow();
+    buildCurrentInput();
     updateRound();
     validateInputs();
   }
@@ -936,10 +1140,13 @@
     state.guesses = [];
     state.solved = false;
     state.revealed = false;
+    state.exactPositions = new Set();
+    state.activeCell = -1;
 
     el.winBanner.classList.remove("show");
     el.answerPanel.classList.remove("show");
     el.answerGrid.innerHTML = "";
+    el.rows.classList.remove("searching");
     el.submitBtn.disabled = false;
     el.revealBtn.disabled = false;
     el.replayBtn.disabled = false;
@@ -968,9 +1175,14 @@
       if(f !== "exact") allExact = false;
     }
 
+    // 记录本轮完全正确（黄色）的位置，后续轮次自动保留
+    for(var e=0;e<10;e++){ if(fb[e] === "exact") state.exactPositions.add(e); }
+
     state.guesses.push({keys:keys, fb:fb});
     el.rows.appendChild(renderGuessRow(state.guesses[state.guesses.length - 1]));
-    resetInputRow();
+    clearHighlight();
+    state.activeCell = -1;
+    buildCurrentInput();
 
     if(allExact){
       win();
@@ -1037,7 +1249,9 @@
   el.submitBtn.addEventListener("click", submitGuess);
   el.clearBtn.addEventListener("click", function(){
     if(state.solved || state.revealed) return;
-    resetInputRow();
+    clearUnlocked();
+    clearHighlight();
+    state.activeCell = -1;
     validateInputs();
   });
   el.randomBtn.addEventListener("click", loadRandom);
@@ -1065,6 +1279,7 @@
   renderStrip();
   renderColNums();
   buildInputRow();
+  buildPalette();
   startGame(fixedAnswerKeys());   // 默认先给固定谜题
 
   // 便于调试/嵌入时检查
