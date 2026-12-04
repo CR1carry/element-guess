@@ -414,12 +414,14 @@
   .pal-chip:active{cursor:grabbing;}
   .pal-chip.dragging{opacity:.35;}
 
-  #rows .cell.done{transition:opacity .15s ease, box-shadow .15s ease;}
+  #rows .cell.done{transition:box-shadow .15s ease;}
   #rows.searching .cell.done.hl{
-    box-shadow:0 0 0 3px var(--ink), 0 0 16px rgba(22,36,43,.4);
+    box-shadow:0 0 0 3px #ffffff, 0 0 0 5px var(--accent), 0 0 20px 4px rgba(15,125,140,.75);
     z-index:3;
   }
-  #rows.searching .cell.done.dim{opacity:.22;}
+  /* 黄色（完全正确）格子可往下拖到本轮 */
+  .cell.done.draggable{cursor:grab;}
+  .cell.done.dragging{opacity:.5;}
 
   /* ---------- Footer controls ---------- */
   .controls{
@@ -574,7 +576,7 @@
       <div class="bgrid colnums" id="colnums"></div>
       <div id="rows"></div>
       <div class="bgrid" id="inputRow"></div>
-      <div class="palette-label">将下方元素拖到格子里（也可继续用下拉选择）</div>
+      <div class="palette-label">把下方元素拖到格子里；历史中的<b>黄色格</b>也可直接往下拖到本轮（也可继续用下拉选择）</div>
       <div class="bgrid palette" id="palette"></div>
     </div>
   </div>
@@ -814,7 +816,6 @@
     guesses: [],        // [{keys:[], fb:[]}]
     solved: false,
     revealed: false,
-    exactPositions: new Set(),  // 已经确定完全正确（黄格）的位置，自动保留到后续轮次
     activeCell: -1              // 当前正在填写的格子，用于历史高亮
   };
 
@@ -905,6 +906,20 @@
     var nameHtml = comp.n ? '<div class="name">' + comp.n + '</div>' : '';
     var markHtml = '<div class="mark">' + meta.mark + '</div>';
     cell.innerHTML = markHtml + pairHtml + formulaHtml + nameHtml;
+    // 黄色（完全正确）的格子可以被拖拽到本轮输入行
+    if(fb === "exact"){
+      cell.classList.add("draggable");
+      cell.draggable = true;
+      cell.title = meta.rule + "（完全正确，可往下拖到本轮的格子）";
+      cell.addEventListener("dragstart", function(e){
+        try{
+          e.dataTransfer.setData("text/plain", key);
+          e.dataTransfer.effectAllowed = "copy";
+        }catch(err){}
+        cell.classList.add("dragging");
+      });
+      cell.addEventListener("dragend", function(){ cell.classList.remove("dragging"); });
+    }
     return cell;
   }
 
@@ -957,10 +972,8 @@
   function makeSlot(cellIndex, side){
     var slot = document.createElement("div");
     slot.className = "slot";
-    var sel = buildSelect(side, cellIndex);
-    slot.appendChild(sel);
+    slot.appendChild(buildSelect(side, cellIndex));
     slot.addEventListener("dragover", function(e){
-      if(slot.classList.contains("locked")) return;
       e.preventDefault();
       try{ e.dataTransfer.dropEffect = "copy"; }catch(err){}
       slot.classList.add("dragover");
@@ -968,14 +981,27 @@
     slot.addEventListener("dragleave", function(){ slot.classList.remove("dragover"); });
     slot.addEventListener("drop", function(e){
       e.preventDefault();
+      e.stopPropagation();
       slot.classList.remove("dragover");
-      if(slot.classList.contains("locked")) return;
-      var sym = e.dataTransfer.getData("text/plain");
-      if(!sym) return;
-      sel.value = sym;
-      onCellChange(cellIndex);
+      applyDropToCell(cellIndex, side - 1, e.dataTransfer.getData("text/plain"));
     });
     return slot;
+  }
+
+  // 处理落下的数据：单个元素填入对应槽；"A|B"（来自黄色格）填满整格
+  function applyDropToCell(cellIndex, slotIndex, raw){
+    if(!raw) return;
+    var cell = document.getElementById("incell-" + cellIndex);
+    if(!cell || state.solved || state.revealed) return;
+    var sels = cell.querySelectorAll("select");
+    if(raw.indexOf("|") !== -1){
+      var parts = raw.split("|");
+      sels[0].value = parts[0];
+      sels[1].value = parts[1];
+    } else {
+      sels[slotIndex].value = raw;
+    }
+    onCellChange(cellIndex);
   }
 
   function buildInputRow(){
@@ -992,10 +1018,21 @@
       var prev = document.createElement("div");
       prev.className = "formula-preview";
       cell.appendChild(prev);
-      var badge = document.createElement("div");
-      badge.className = "lockbadge";
-      badge.textContent = "🔒";
-      cell.appendChild(badge);
+      // 允许把黄色格直接丢到整格上（填满两个槽）
+      (function(idx){
+        cell.addEventListener("dragover", function(e){
+          if(e.target.closest && e.target.closest(".slot")) return;
+          e.preventDefault();
+        });
+        cell.addEventListener("drop", function(e){
+          if(e.target.closest && e.target.closest(".slot")) return;
+          var raw = e.dataTransfer.getData("text/plain");
+          if(raw && raw.indexOf("|") !== -1){
+            e.preventDefault();
+            applyDropToCell(idx, 0, raw);
+          }
+        });
+      })(i);
       el.inputRow.appendChild(cell);
     }
   }
@@ -1030,31 +1067,17 @@
 
   // buildInputRow 见上方（使用可拖拽槽位 slot）
 
-  // 根据「已确定正确」的位置重建当前输入行：黄格自动保留并锁定
+  // 每轮开始清空输入行（黄色格子不再自动锁定，改为手动从历史往下拖）
   function buildCurrentInput(){
     for(var i=0;i<10;i++){
       var cell = document.getElementById("incell-" + i);
       if(!cell) continue;
       var sels = cell.querySelectorAll("select");
-      var slots = cell.querySelectorAll(".slot");
-      if(state.exactPositions.has(i)){
-        var parts = state.answers[i].split("|");
-        setSelectValue(sels[0], parts[0]);
-        setSelectValue(sels[1], parts[1]);
-        sels[0].disabled = true; sels[1].disabled = true;
-        if(slots[0]) slots[0].classList.add("locked");
-        if(slots[1]) slots[1].classList.add("locked");
-        cell.classList.add("locked");
-      } else {
-        setSelectValue(sels[0], "");
-        setSelectValue(sels[1], "");
-        var dis = state.solved || state.revealed;
-        sels[0].disabled = dis; sels[1].disabled = dis;
-        if(slots[0]) slots[0].classList.remove("locked");
-        if(slots[1]) slots[1].classList.remove("locked");
-        cell.classList.remove("locked");
-      }
-      cell.classList.remove("invalid");
+      setSelectValue(sels[0], "");
+      setSelectValue(sels[1], "");
+      var dis = state.solved || state.revealed;
+      sels[0].disabled = dis; sels[1].disabled = dis;
+      cell.classList.remove("locked", "invalid");
       updatePreview(i);
     }
   }
@@ -1065,10 +1088,9 @@
     sel.classList.toggle("unset", val === "");
   }
 
-  // 清空所有未锁定的格子（黄色格子保留）
+  // 清空所有格子
   function clearUnlocked(){
     for(var i=0;i<10;i++){
-      if(state.exactPositions.has(i)) continue;
       var cell = document.getElementById("incell-" + i);
       var sels = cell.querySelectorAll("select");
       setSelectValue(sels[0], "");
@@ -1088,7 +1110,6 @@
       var parts = (c.dataset.key || "").split("|");
       var match = targetKey ? (c.dataset.key === targetKey) : (parts.indexOf(onlyEl) !== -1);
       c.classList.toggle("hl", match);
-      c.classList.toggle("dim", !match);
     });
   }
 
@@ -1103,7 +1124,6 @@
     var anyInvalid = false;
     var allFilled = true;
     for(var i=0;i<10;i++){
-      if(state.exactPositions.has(i)) continue;   // 已锁定（黄格）视为已填且有效
       var cell = document.getElementById("incell-" + i);
       var sels = cell.querySelectorAll("select");
       var a = sels[0].value, b = sels[1].value;
@@ -1140,7 +1160,6 @@
     state.guesses = [];
     state.solved = false;
     state.revealed = false;
-    state.exactPositions = new Set();
     state.activeCell = -1;
 
     el.winBanner.classList.remove("show");
@@ -1174,9 +1193,6 @@
       fb.push(f);
       if(f !== "exact") allExact = false;
     }
-
-    // 记录本轮完全正确（黄色）的位置，后续轮次自动保留
-    for(var e=0;e<10;e++){ if(fb[e] === "exact") state.exactPositions.add(e); }
 
     state.guesses.push({keys:keys, fb:fb});
     el.rows.appendChild(renderGuessRow(state.guesses[state.guesses.length - 1]));
